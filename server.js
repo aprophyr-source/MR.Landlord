@@ -5,19 +5,17 @@ const path = require('path');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// 10mb limit allows uploading Bank QR code images directly from phone gallery
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(express.json({ limit: '10mb' }));
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
-// Connect to Permanent MongoDB Atlas Cloud Database
 const MONGO_URI = process.env.MONGO_URI;
 mongoose.connect(MONGO_URI)
     .then(() => console.log("Connected to Permanent Cloud Database!"))
     .catch(err => console.error("Database connection error:", err));
 
-// --- PWA INSTALL ROUTES (Manifest + Service Worker) ---
+// --- PWA INSTALL ROUTES ---
 app.get('/manifest.json', (req, res) => {
     res.json({
         name: "MR.Landlord Rental Manager",
@@ -56,17 +54,26 @@ const SettingsSchema = new mongoose.Schema({
     passcode: String,
     landlord_name: String,
     upi_id: { type: String, default: "" },
-    qr_image: { type: String, default: "" } // Stores uploaded QR image in database
+    qr_image: { type: String, default: "" }
 });
 const Settings = mongoose.model('Settings', SettingsSchema);
 
 const HistoryItemSchema = new mongoose.Schema({
+    entry_id: { type: String, default: () => `${Date.now()}_${Math.random().toString(36).slice(2, 8)}` },
+    created_at_ist: { type: String, default: "" }, // Format: "YYYY-MM-DD" in IST
     date: String,
     note: String,
     amount: Number,
     type: { type: String },
     collector: String,
-    payment_mode: { type: String, default: "Cash" } // Stores Cash or UPI
+    payment_mode: { type: String, default: "Cash" }
+}, { _id: false });
+
+const AuditLogSchema = new mongoose.Schema({
+    action: String,
+    target_date: String,
+    details: String,
+    modified_at: String
 }, { _id: false });
 
 const TenantSchema = new mongoose.Schema({
@@ -77,13 +84,32 @@ const TenantSchema = new mongoose.Schema({
     due: { type: Number, default: 0 },
     advance: { type: Number, default: 0 },
     last_rent_month: { type: String, default: "" },
-    history: [HistoryItemSchema]
+    history: [HistoryItemSchema],
+    audit_logs: { type: [AuditLogSchema], default: [] }
 });
 const Tenant = mongoose.model('Tenant', TenantSchema);
 
-// Helper: Current Year-Month in IST
+// IST Date Helpers
+const getISTNow = () => new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+
+const getCurrentISTDateStr = () => {
+    const now = getISTNow();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
+const getCurrentISTTimestampLabel = () => {
+    return new Date().toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+    });
+};
+
 const getCurrentYearMonth = () => {
-    const now = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+    const now = getISTNow();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 };
 
@@ -115,6 +141,29 @@ const applyPayment = (tenant, paymentAmount) => {
     }
 };
 
+const revertHistoryBalance = (tenant, item) => {
+    const amt = Number(item.amount) || 0;
+    if (amt <= 0) return;
+
+    if (item.type === 'payment') {
+        if (tenant.advance >= amt) {
+            tenant.advance -= amt;
+        } else {
+            const leftToPullFromDue = amt - tenant.advance;
+            tenant.advance = 0;
+            tenant.due += leftToPullFromDue;
+        }
+    } else if (item.type === 'charge') {
+        if (tenant.due >= amt) {
+            tenant.due -= amt;
+        } else {
+            const leftToRestoreAdvance = amt - tenant.due;
+            tenant.due = 0;
+            tenant.advance += leftToRestoreAdvance;
+        }
+    }
+};
+
 const reconcileExistingBalance = (tenant) => {
     if (tenant.due > 0 && tenant.advance > 0) {
         if (tenant.advance >= tenant.due) {
@@ -131,11 +180,19 @@ const reconcileExistingBalance = (tenant) => {
 
 const syncMonthlyRent = async () => {
     const currentYM = getCurrentYearMonth();
+    const todayIST = getCurrentISTDateStr();
     const [curYear, curMonth] = currentYM.split('-').map(Number);
     const tenants = await Tenant.find();
 
     for (const tenant of tenants) {
         let modified = reconcileExistingBalance(tenant);
+
+        for (const h of tenant.history) {
+            if (!h.entry_id) {
+                h.entry_id = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+                modified = true;
+            }
+        }
 
         if (!tenant.last_rent_month) {
             tenant.last_rent_month = currentYM;
@@ -157,6 +214,8 @@ const syncMonthlyRent = async () => {
                 applyCharge(tenant, tenant.monthly_rent);
 
                 tenant.history.push({
+                    entry_id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+                    created_at_ist: todayIST,
                     date: dateStr,
                     note: `Auto Monthly Rent (${monthLabel})`,
                     amount: tenant.monthly_rent,
@@ -180,6 +239,22 @@ const formatDoc = (doc) => {
     const obj = doc.toObject();
     obj.id = obj._id.toString();
     return obj;
+};
+
+const renderDashboard = async (res, { activeTenant = null, history = [], notice = null, modAlert = null } = {}) => {
+    await syncMonthlyRent();
+    const settings = await Settings.findOne();
+    const rawTenants = await Tenant.find();
+    const tenants = rawTenants.map(formatDoc);
+    res.render('dashboard', {
+        settings,
+        tenants,
+        activeTenant,
+        history,
+        todayIST: getCurrentISTDateStr(),
+        notice,
+        modAlert
+    });
 };
 
 // Routes
@@ -207,7 +282,6 @@ app.post('/setup', async (req, res) => {
     res.redirect('/');
 });
 
-// Save Uploaded Bank QR Image & UPI ID permanently in MongoDB
 app.post('/settings/qr', async (req, res) => {
     const settings = await Settings.findOne();
     if (settings) {
@@ -220,26 +294,21 @@ app.post('/settings/qr', async (req, res) => {
 });
 
 app.post('/dashboard', async (req, res) => {
-    await syncMonthlyRent();
     const settings = await Settings.findOne();
     const rawTenants = await Tenant.find();
     const tenants = rawTenants.map(formatDoc);
     if (settings && settings.passcode === req.body.passcode) {
-        res.render('dashboard', { settings, tenants, activeTenant: null, history: [] });
+        await renderDashboard(res);
     } else {
         res.render('login', { error: 'Incorrect Passcode / गलत पासकोड', settings, tenants });
     }
 });
 
 app.get('/app', async (req, res) => {
-    await syncMonthlyRent();
-    const settings = await Settings.findOne();
-    const rawTenants = await Tenant.find();
-    const tenants = rawTenants.map(formatDoc);
-    res.render('dashboard', { settings, tenants, activeTenant: null, history: [] });
+    await renderDashboard(res);
 });
 
-app.get('/lock', async (req, res) => {
+app.get('/lock', (req, res) => {
     res.redirect('/');
 });
 
@@ -252,7 +321,8 @@ app.post('/tenant/add', async (req, res) => {
         due: parseInt(req.body.initial_due) || 0,
         advance: 0,
         last_rent_month: getCurrentYearMonth(),
-        history: []
+        history: [],
+        audit_logs: []
     });
     res.redirect('/app');
 });
@@ -263,14 +333,12 @@ app.post('/tenant/delete/:id', async (req, res) => {
 });
 
 app.get('/tenant/:id', async (req, res) => {
-    await syncMonthlyRent();
-    const settings = await Settings.findOne();
-    const rawTenants = await Tenant.find();
-    const tenants = rawTenants.map(formatDoc);
     const rawActive = await Tenant.findById(req.params.id);
     const activeTenant = formatDoc(rawActive);
     const history = activeTenant ? [...activeTenant.history].reverse() : [];
-    res.render('dashboard', { settings, tenants, activeTenant, history });
+    const notice = req.query.notice ? decodeURIComponent(req.query.notice) : null;
+    const modAlert = req.query.modAlert ? decodeURIComponent(req.query.modAlert) : null;
+    await renderDashboard(res, { activeTenant, history, notice, modAlert });
 });
 
 app.post('/tenant/:id/transaction', async (req, res) => {
@@ -282,6 +350,7 @@ app.post('/tenant/:id/transaction', async (req, res) => {
     const numAmount = parseInt(req.body.amount) || 0;
     const txType = req.body.type;
     const paymentMode = req.body.payment_mode || 'Cash';
+    const todayIST = getCurrentISTDateStr();
 
     if (txType === 'payment') {
         applyPayment(tenant, numAmount);
@@ -289,27 +358,21 @@ app.post('/tenant/:id/transaction', async (req, res) => {
         applyCharge(tenant, numAmount);
     }
 
-    const d = req.body.tx_date || new Date().getDate();
-    const m = req.body.tx_month || 'Nov';
-    const y = req.body.tx_year || '2026';
+    const d = req.body.tx_date || getISTNow().getDate();
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const m = req.body.tx_month || months[getISTNow().getMonth()];
+    const y = req.body.tx_year || getISTNow().getFullYear();
     const dateStr = `${d} ${m} ${y}`;
 
     const baseNote = req.body.note ? req.body.note.trim() : `${m} ${y} ${txType === 'payment' ? 'Payment' : 'Charge'}`;
     const finalNote = txType === 'payment' ? `${baseNote} [Paid via ${paymentMode}]` : baseNote;
 
     tenant.history.push({
+        entry_id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        created_at_ist: todayIST,
         date: dateStr,
         note: finalNote,
         amount: numAmount,
         type: txType,
         collector: req.body.collector,
         payment_mode: paymentMode
-    });
-
-    await tenant.save();
-    res.redirect(`/tenant/${tenant._id}?invoice=true&amt=${numAmount}&note=${encodeURIComponent(finalNote)}&col=${encodeURIComponent(req.body.collector)}&due=${tenant.due}`);
-});
-
-app.listen(PORT, () => {
-    console.log(`Cloud server running on port ${PORT}`);
-});
