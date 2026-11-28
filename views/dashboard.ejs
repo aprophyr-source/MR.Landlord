@@ -14,8 +14,7 @@
     <header class="bg-blue-600 text-white shadow-md py-3 px-4 flex justify-between items-center sticky top-0 z-40">
         <h1 class="text-sm font-extrabold tracking-wide">🏠 <%= settings.landlord_name %></h1>
         <div class="flex items-center space-x-1.5">
-            <!-- Yellow Add Bank QR Button -->
-            <button onclick="toggleSetupQRModal()" class="bg-yellow-400 hover:bg-yellow-500 text-gray-900 px-2.5 py-1.5 rounded-lg text-xs font-extrabold shadow">
+            <button type="button" onclick="toggleSetupQRModal()" class="bg-yellow-400 hover:bg-yellow-500 text-gray-900 px-2.5 py-1.5 rounded-lg text-xs font-extrabold shadow">
                 ➕ Add Bank QR
             </button>
             <a href="/app" class="bg-blue-700 hover:bg-blue-800 px-2.5 py-1.5 rounded-lg text-xs font-bold">🏠 Home</a>
@@ -24,11 +23,24 @@
     </header>
 
     <div class="max-w-2xl mx-auto p-3 space-y-4">
+
+        <!-- Notification & Modification Alert Banners -->
+        <% if (notice) { %>
+            <div class="bg-green-100 border-l-4 border-green-600 text-green-900 p-3 rounded-xl shadow-sm text-xs font-extrabold">
+                ✅ <%= notice %>
+            </div>
+        <% } %>
+
+        <% if (modAlert) { %>
+            <div class="bg-amber-100 border-l-4 border-amber-600 text-amber-950 p-3 rounded-xl shadow-sm text-xs font-bold">
+                ⚠️ <%= modAlert %>
+            </div>
+        <% } %>
         
         <% if (!activeTenant) { %>
             <!-- HOME VIEW: Big Room Cards & Add Button -->
             <div class="space-y-3 pt-2">
-                <button onclick="toggleAddTenantModal()" class="w-full bg-green-600 hover:bg-green-700 text-white font-extrabold py-3.5 px-4 rounded-xl text-sm shadow-md flex items-center justify-center space-x-2">
+                <button type="button" onclick="toggleAddTenantModal()" class="w-full bg-green-600 hover:bg-green-700 text-white font-extrabold py-3.5 px-4 rounded-xl text-sm shadow-md flex items-center justify-center space-x-2">
                     <span class="text-lg">+</span>
                     <span>Add New Tenant / नया किराएदार जोड़ें</span>
                 </button>
@@ -38,7 +50,6 @@
                     <span class="text-xs text-gray-400"><%= tenants.length %> Total</span>
                 </div>
                 
-                <!-- Big Room Cards List -->
                 <div class="space-y-2.5">
                     <% if (tenants.length === 0) { %>
                         <div class="bg-white p-8 rounded-xl shadow border text-center text-gray-400 space-y-2">
@@ -71,33 +82,31 @@
 
         <% } else { %>
 
-            <!-- ACTIVE TENANT VIEW: Big UI Tabs & Actions -->
+            <!-- ACTIVE TENANT VIEW -->
             <div class="space-y-3 pt-1">
                 
-                <!-- Top Navigation & Show QR Bar -->
                 <div class="flex justify-between items-center">
                     <a href="/app" class="inline-flex items-center space-x-1 bg-gray-200 hover:bg-gray-300 text-gray-800 px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-sm">
                         <span>⬅️ Back to Rooms / पीछे जाएं</span>
                     </a>
-                    <button onclick="toggleShowQRModal()" class="bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-sm">
+                    <button type="button" onclick="toggleShowQRModal()" class="bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-sm">
                         📷 Show Bank QR Code
                     </button>
                 </div>
 
                 <!-- Tenant Info Card -->
                 <div class="bg-white p-4 rounded-xl shadow-sm border relative">
-                    <form action="/tenant/delete/<%= activeTenant.id %>" method="POST" onsubmit="return confirm('Delete tenant and history?');" class="absolute top-4 right-4">
-                        <button type="submit" class="bg-red-100 text-red-700 hover:bg-red-600 hover:text-white px-2.5 py-1 rounded-lg text-xs font-bold transition">Delete</button>
+                    <form action="/tenant/delete/<%= activeTenant.id %>" method="POST" onsubmit="return confirm('Delete entire tenant profile and all history?');" class="absolute top-4 right-4">
+                        <button type="submit" class="bg-red-100 text-red-700 hover:bg-red-600 hover:text-white px-2.5 py-1 rounded-lg text-xs font-bold transition">Delete Profile</button>
                     </form>
 
                     <span class="bg-blue-100 text-blue-800 text-xs font-extrabold px-2.5 py-0.5 rounded">Room <%= activeTenant.room %></span>
                     <h2 class="text-xl font-extrabold text-blue-900 mt-1"><%= activeTenant.name %></h2>
                     <p class="text-xs text-gray-500 mt-0.5">Phone: <%= activeTenant.phone || 'N/A' %> • Monthly Rent: ₹<%= activeTenant.monthly_rent %></p>
 
-                    <!-- Balance Summary Boxes -->
                     <div class="grid grid-cols-2 gap-3 mt-4">
                         <div class="bg-red-50 border border-red-200 p-3 rounded-xl text-center">
-                            <span class="text-[11px] font-extrabold text-red-700 block uppercase">Total Due / कुल बकाया</span>
+                            <span class="text-[11px] font-extrabold text-red-700 block uppercase">Total Due / बकाया</span>
                             <span class="text-xl font-black text-red-600">₹<%= activeTenant.due %></span>
                         </div>
                         <div class="bg-green-50 border border-green-200 p-3 rounded-xl text-center">
@@ -109,10 +118,10 @@
 
                 <!-- BIG ACTION TABS -->
                 <div class="grid grid-cols-2 gap-2 bg-gray-200 p-1.5 rounded-xl">
-                    <button id="tabTxBtn" onclick="switchTab('tx')" class="py-2.5 rounded-lg text-xs font-extrabold bg-white text-blue-900 shadow-sm transition">
+                    <button type="button" id="tabTxBtn" onclick="switchTab('tx')" class="py-2.5 rounded-lg text-xs font-extrabold bg-white text-blue-900 shadow-sm transition">
                         ➕ Add Rent / Payment
                     </button>
-                    <button id="tabHistoryBtn" onclick="switchTab('history')" class="py-2.5 rounded-lg text-xs font-extrabold text-gray-600 hover:text-gray-900 transition">
+                    <button type="button" id="tabHistoryBtn" onclick="switchTab('history')" class="py-2.5 rounded-lg text-xs font-extrabold text-gray-600 hover:text-gray-900 transition">
                         📜 Records (<%= history.length %>)
                     </button>
                 </div>
@@ -135,7 +144,7 @@
                             </select>
                         </div>
 
-                        <!-- NEW BUTTONS: PAID WITH CASH OR UPI -->
+                        <!-- Paid With Cash or UPI -->
                         <div>
                             <label class="block text-xs font-bold text-gray-700 mb-1.5">Paid With (Cash or UPI) / भुगतान का तरीका</label>
                             <div class="grid grid-cols-2 gap-2.5">
@@ -174,7 +183,7 @@
                             </select>
                         </div>
 
-                        <!-- Date Dropdowns (Supports Old Rents & Current Rents) -->
+                        <!-- Date Dropdowns -->
                         <div>
                             <label class="block text-xs font-bold text-gray-700 mb-1">Transaction Date / लेनदेन की तिथि</label>
                             <div class="grid grid-cols-3 gap-2">
@@ -211,29 +220,65 @@
                 </div>
 
                 <!-- TAB 2: TRANSACTION HISTORY / RECORDS -->
-                <div id="tabHistoryContent" class="bg-white p-4 rounded-xl shadow-sm border hidden space-y-2.5">
-                    <h3 class="text-xs font-extrabold text-gray-700 uppercase pb-1 border-b">Payment Records / भुगतान इतिहास</h3>
+                <div id="tabHistoryContent" class="bg-white p-4 rounded-xl shadow-sm border hidden space-y-3">
+                    <div class="flex justify-between items-center pb-1 border-b">
+                        <h3 class="text-xs font-extrabold text-gray-700 uppercase">Payment Records / भुगतान इतिहास</h3>
+                        <span class="text-[10px] font-bold text-gray-500">Today's entries only can be deleted</span>
+                    </div>
+
                     <div class="space-y-2 max-h-[420px] overflow-y-auto">
                         <% if (history.length === 0) { %>
                             <p class="text-xs text-gray-400 text-center py-6">No transaction history recorded yet.</p>
                         <% } %>
-                        <% history.forEach(h => { %>
-                            <div class="p-3 rounded-xl border text-xs flex justify-between items-center <%= h.type === 'payment' ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200' %>">
+                        <% history.forEach(h => {
+                            const canDeleteToday = h.created_at_ist && h.created_at_ist === todayIST;
+                        %>
+                            <div class="p-3 rounded-xl border text-xs flex justify-between items-center gap-2 <%= h.type === 'payment' ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200' %>">
                                 <div>
                                     <span class="font-extrabold block text-gray-900"><%= h.date %> — <%= h.note || (h.type === 'payment' ? 'Payment' : 'Charge') %></span>
                                     <span class="text-gray-600 text-[11px] font-semibold">
-                                        Collector: <%= h.collector %> 
+                                        Collector: <%= h.collector %>
                                         <% if (h.payment_mode && h.type === 'payment') { %>
                                             • Mode: <strong class="text-blue-800"><%= h.payment_mode %></strong>
                                         <% } %>
                                     </span>
                                 </div>
-                                <span class="font-black text-sm <%= h.type === 'payment' ? 'text-green-700' : 'text-red-700' %>">
-                                    <%= h.type === 'payment' ? '-' : '+' %>₹<%= h.amount %>
-                                </span>
+
+                                <div class="flex items-center space-x-2 shrink-0">
+                                    <span class="font-black text-sm <%= h.type === 'payment' ? 'text-green-700' : 'text-red-700' %>">
+                                        <%= h.type === 'payment' ? '-' : '+' %>₹<%= h.amount %>
+                                    </span>
+
+                                    <% if (canDeleteToday) { %>
+                                        <form action="/tenant/<%= activeTenant.id %>/record/delete" method="POST" onsubmit="return confirm('Delete this record added today? This will log a modification alert.');" class="inline">
+                                            <input type="hidden" name="entry_id" value="<%= h.entry_id %>">
+                                            <button type="submit" class="bg-red-600 hover:bg-red-700 text-white px-2.5 py-1 rounded-lg text-[11px] font-extrabold shadow-sm">
+                                                Delete Today
+                                            </button>
+                                        </form>
+                                    <% } else { %>
+                                        <span class="bg-gray-200 text-gray-600 px-2 py-1 rounded-lg text-[10px] font-bold" title="Records cannot be modified after their entry day">
+                                            🔒 Locked
+                                        </span>
+                                    <% } %>
+                                </div>
                             </div>
                         <% }) %>
                     </div>
+
+                    <% if (activeTenant.audit_logs && activeTenant.audit_logs.length > 0) { %>
+                        <div class="pt-3 border-t space-y-1.5">
+                            <h4 class="text-[11px] font-extrabold text-amber-800 uppercase">Modification Alerts & Log</h4>
+                            <div class="space-y-1 max-h-36 overflow-y-auto">
+                                <% [...activeTenant.audit_logs].reverse().forEach(log => { %>
+                                    <div class="bg-amber-50 border border-amber-200 p-2 rounded-lg text-[11px] text-amber-950">
+                                        <span class="font-bold block"><%= log.details %> (Entry Date: <%= log.target_date %>)</span>
+                                        <span class="text-[10px] text-amber-800">Modified on: <%= log.modified_at %></span>
+                                    </div>
+                                <% }) %>
+                            </div>
+                        </div>
+                    <% } %>
                 </div>
 
             </div>
@@ -246,7 +291,7 @@
         <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 relative border space-y-3">
             <div class="flex justify-between items-center border-b pb-2">
                 <h3 class="text-sm font-extrabold text-blue-900 uppercase">➕ Add Bank UPI QR Code</h3>
-                <button onclick="toggleSetupQRModal()" class="text-gray-400 hover:text-gray-700 font-bold text-xl">&times;</button>
+                <button type="button" onclick="toggleSetupQRModal()" class="text-gray-400 hover:text-gray-700 font-bold text-xl">&times;</button>
             </div>
 
             <form action="/settings/qr" method="POST" class="space-y-3" onsubmit="handleFormSubmit(this)">
@@ -258,7 +303,6 @@
                     <input type="file" accept="image/*" onchange="encodeQRFile(this)" class="w-full text-xs border p-2 rounded-xl bg-gray-50">
                 </div>
 
-                <!-- Live Preview of Selected QR Image -->
                 <div id="qrUploadPreviewBox" class="<%= settings.qr_image ? '' : 'hidden' %> text-center bg-gray-50 p-2 rounded-xl border">
                     <p class="text-[10px] font-bold text-green-700 mb-1">✅ QR Image Ready:</p>
                     <img id="qrUploadPreviewImg" src="<%= settings.qr_image || '' %>" class="mx-auto max-h-36 rounded border">
@@ -278,12 +322,12 @@
         </div>
     </div>
 
-    <!-- MODAL 2: SHOW SAVED BANK QR CODE FOR TENANT TO SCAN -->
+    <!-- MODAL 2: SHOW SAVED BANK QR CODE -->
     <div id="showQRModal" class="fixed inset-0 bg-black bg-opacity-60 hidden flex items-center justify-center p-3 z-50">
         <div class="bg-white rounded-2xl shadow-2xl max-w-xs w-full p-5 text-center relative border space-y-3">
             <div class="flex justify-between items-center border-b pb-2">
                 <h3 class="text-xs font-extrabold text-purple-900 uppercase">Scan Bank QR to Pay</h3>
-                <button onclick="toggleShowQRModal()" class="text-gray-400 hover:text-gray-700 font-bold text-xl">&times;</button>
+                <button type="button" onclick="toggleShowQRModal()" class="text-gray-400 hover:text-gray-700 font-bold text-xl">&times;</button>
             </div>
             
             <% if (settings.qr_image) { %>
@@ -319,7 +363,7 @@
         <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 relative border">
             <div class="flex justify-between items-center mb-4 border-b pb-2">
                 <h3 class="text-sm font-extrabold text-blue-900 uppercase">Add New Tenant / नया किराएदार</h3>
-                <button onclick="toggleAddTenantModal()" class="text-gray-400 hover:text-gray-700 font-bold text-xl">&times;</button>
+                <button type="button" onclick="toggleAddTenantModal()" class="text-gray-400 hover:text-gray-700 font-bold text-xl">&times;</button>
             </div>
             
             <form action="/tenant/add" method="POST" class="space-y-3" onsubmit="handleFormSubmit(this)">
@@ -375,7 +419,6 @@
             document.getElementById('showQRModal').classList.toggle('hidden');
         }
 
-        // Convert uploaded phone gallery QR photo into compressed Base64 so it saves in MongoDB
         function encodeQRFile(input) {
             const file = input.files[0];
             if (!file) return;
@@ -404,7 +447,6 @@
             reader.readAsDataURL(file);
         }
 
-        // Toggle between "Paid with Cash" and "Paid with UPI"
         function selectPaymentMode(mode) {
             document.getElementById('paymentModeInput').value = mode;
             const btnCash = document.getElementById('btnCash');
@@ -416,8 +458,6 @@
             } else {
                 btnUpi.className = "py-3 px-3 border-2 border-purple-600 bg-purple-50 text-purple-900 rounded-xl text-xs font-extrabold shadow-sm flex items-center justify-center space-x-1.5";
                 btnCash.className = "py-3 px-3 border-2 border-gray-300 bg-white text-gray-700 rounded-xl text-xs font-extrabold flex items-center justify-center space-x-1.5";
-                // Automatically pop open the QR Code modal when UPI is clicked!
-                toggleShowQRModal();
             }
         }
 
